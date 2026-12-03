@@ -23,6 +23,11 @@
       "description": "Rewrites a rough prompt into a Claude Code-optimized prompt grounded in the codebase (/optimize-prompt)"
     },
     {
+      "name": "powershell-style",
+      "source": "./plugins/powershell-style",
+      "description": "PowerShell style guide skill: how scripts should read and behave, applied when Claude writes, edits or reviews PowerShell"
+    },
+    {
       "name": "tmux",
       "source": "./plugins/tmux",
       "description": "Tags the tmux pane with the Claude session id (@claude_session) so tmux can fork the session"
