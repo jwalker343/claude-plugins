@@ -1,126 +1,183 @@
 [CmdletBinding()]
 param(
-    [string]$Path,
-    [int]$Top = 10
+    [string[]]$ComputerName = @('SERVER01', 'SERVER02'),
+    [string]$ServiceName = 'Spooler',
+    [ValidateSet('Disabled', 'Manual', 'Automatic')]
+    [string]$StartupType = 'Disabled',
+    [switch]$Apply
 )
 
 #=============================================================================#
 #                               CONFIGURATION                                 #
 #=============================================================================#
 
-$script:ExcludedFilePatterns = @('*.tmp', '*.bak')
-$script:ReportProperties     = @('FullName', 'Length', 'LastWriteTime')
-$script:ReportOutputPath     = './file-report.json'
+$CsvFolder = $PSScriptRoot
+$CsvPrefix = 'ServiceStartup'
 
 #=============================================================================#
 #                                 FUNCTIONS                                   #
 #=============================================================================#
 
-function Get-ScanFile {
+function Write-Log {
     param(
-        [string]$FolderPath
+        [Parameter(Mandatory)]
+        [AllowEmptyString()]
+        [string]$Message,
+        [ValidateSet('Info', 'Warning', 'Error', 'Success', 'Debug')]
+        [string]$Level = 'Info'
     )
 
-    $ChildItemParams = @{
-        Path        = $FolderPath
-        File        = $true
-        Recurse     = $true
-        Exclude     = $script:ExcludedFilePatterns
-        ErrorAction = 'Stop'
+    $colors = @{
+        Info    = 'White'
+        Warning = 'Yellow'
+        Error   = 'Red'
+        Success = 'Green'
+        Debug   = 'Gray'
+    }
+    $timestamp = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
+    $levelTag  = "[$($Level.ToUpper())]".PadRight(9)
+
+    Write-Host "[$timestamp] $levelTag $Message" -ForegroundColor $colors[$Level]
+}
+
+function Get-RemoteServiceStartup {
+    param(
+        [string]$ServerName,
+        [string]$ServiceName
+    )
+
+    $invokeParams = @{
+        ComputerName = $ServerName
+        ArgumentList = $ServiceName
+        ErrorAction  = 'Stop'
+        ScriptBlock  = {
+            param($name)
+            Get-Service -Name $name -ErrorAction Stop
+        }
+    }
+    Invoke-Command @invokeParams
+}
+
+function Set-RemoteServiceStartup {
+    param(
+        [string]$ServerName,
+        [string]$ServiceName,
+        [string]$StartupType
+    )
+
+    $invokeParams = @{
+        ComputerName = $ServerName
+        ArgumentList = $ServiceName, $StartupType
+        ErrorAction  = 'Stop'
+        ScriptBlock  = {
+            param($name, $type)
+            Set-Service -Name $name -StartupType $type -ErrorAction Stop
+        }
+    }
+    Invoke-Command @invokeParams
+}
+
+function Update-ServerStartup {
+    param(
+        [string]$ServerName,
+        [string]$ServiceName,
+        [string]$StartupType,
+        [bool]$Apply
+    )
+
+    $row = [PSCustomObject]@{
+        ServerName     = $ServerName
+        ServiceName    = $ServiceName
+        CurrentStartup = $null
+        TargetStartup  = $StartupType
+        Status         = $null
+        Detail         = $null
     }
 
     try {
-        Get-ChildItem @ChildItemParams
+        $service = Get-RemoteServiceStartup -ServerName $ServerName -ServiceName $ServiceName
     }
     catch {
-        throw "Failed to scan '$FolderPath': $($_.Exception.Message)"
+        Write-Log "[$ServerName] Could not read '$ServiceName': $($_.Exception.Message)" -Level Error
+        $row.Status = 'ERROR'
+        $row.Detail = $_.Exception.Message
+        return $row
     }
-}
 
-function Get-LargestFile {
-    param(
-        [System.IO.FileInfo[]]$Files,
-        [int]$Count = 10
-    )
+    $row.CurrentStartup = [string]$service.StartType
 
-    $Files | Sort-Object -Property Length -Descending | Select-Object -First $Count
-}
-
-function Get-SmallestFile {
-    param(
-        [System.IO.FileInfo[]]$Files,
-        [int]$Count = 10
-    )
-
-    $Files | Sort-Object -Property Length | Select-Object -First $Count
-}
-
-function New-FileReport {
-    param(
-        [string]$FolderPath,
-        [System.IO.FileInfo[]]$AllFiles,
-        [System.IO.FileInfo[]]$LargestFiles,
-        [System.IO.FileInfo[]]$SmallestFiles
-    )
-
-    [PSCustomObject]@{
-        FolderPath    = $FolderPath
-        FileCount     = $AllFiles.Count
-        TotalBytes    = ($AllFiles | Measure-Object -Property Length -Sum).Sum
-        LargestFiles  = $LargestFiles | Select-Object -Property $script:ReportProperties
-        SmallestFiles = $SmallestFiles | Select-Object -Property $script:ReportProperties
+    if ($row.CurrentStartup -eq $StartupType) {
+        Write-Log "[$ServerName] Already $StartupType"
+        $row.Status = 'NO CHANGE'
+        return $row
     }
+
+    if (-not $Apply) {
+        Write-Log "[$ServerName] Would change $($row.CurrentStartup) -> $StartupType"
+        $row.Status = 'WOULD CHANGE'
+        return $row
+    }
+
+    try {
+        Set-RemoteServiceStartup -ServerName $ServerName -ServiceName $ServiceName -StartupType $StartupType
+        Write-Log "[$ServerName] Changed $($row.CurrentStartup) -> $StartupType" -Level Success
+        $row.Status = 'CHANGED'
+    }
+    catch {
+        Write-Log "[$ServerName] Change failed: $($_.Exception.Message)" -Level Error
+        $row.Status = 'ERROR'
+        $row.Detail = $_.Exception.Message
+    }
+
+    $row
 }
 
-function Export-FileReport {
+function Export-ResultCsv {
     param(
-        [PSCustomObject]$Report
+        [PSCustomObject[]]$Rows
     )
 
-    $Report |
-        ConvertTo-Json -Depth 3 |
-        Set-Content -Path $script:ReportOutputPath -Encoding utf8 -ErrorAction Stop
+    $fileName = '{0}-{1:yyyyMMdd-HHmmss}.csv' -f $CsvPrefix, (Get-Date)
+    $csvPath  = Join-Path -Path $CsvFolder -ChildPath $fileName
+
+    $Rows | Export-Csv -Path $csvPath -NoTypeInformation
+    $csvPath
 }
 
 #=============================================================================#
 #                              MAIN EXECUTION                                 #
 #=============================================================================#
 
-function Invoke-FileReport {
-    param(
-        [string]$FolderPath,
-        [int]$Count = 10
-    )
-
+function Invoke-ServiceStartupChange {
     $ErrorActionPreference = 'Stop'
 
-    Write-Verbose "Step 1 of 5: scanning $FolderPath"
-    $AllFiles = Get-ScanFile -FolderPath $FolderPath
+    if ($Apply) {
+        $mode = 'APPLY'
+    }
+    else {
+        $mode = 'REPORT (use -Apply to make changes)'
+    }
+    Write-Log "$mode - set '$ServiceName' to $StartupType on $($ComputerName.Count) server(s)"
 
-    if (-not $AllFiles) {
-        Write-Warning "No files found under '$FolderPath'"
-        return
+    $rows = foreach ($serverName in $ComputerName) {
+        $updateParams = @{
+            ServerName  = $serverName
+            ServiceName = $ServiceName
+            StartupType = $StartupType
+            Apply       = [bool]$Apply
+        }
+        Update-ServerStartup @updateParams
     }
 
-    Write-Verbose "Step 2 of 5: finding the $Count largest files"
-    $LargestFiles = Get-LargestFile -Files $AllFiles -Count $Count
+    $rows | Sort-Object -Property ServerName | Format-Table -AutoSize | Out-Host
 
-    Write-Verbose "Step 3 of 5: finding the $Count smallest files"
-    $SmallestFiles = Get-SmallestFile -Files $AllFiles -Count $Count
+    $csvPath = Export-ResultCsv -Rows $rows
+    Write-Log "Results saved to $csvPath" -Level Success
 
-    Write-Verbose "Step 4 of 5: building the report"
-    $ReportParams = @{
-        FolderPath    = $FolderPath
-        AllFiles      = $AllFiles
-        LargestFiles  = $LargestFiles
-        SmallestFiles = $SmallestFiles
+    $failedRows = @($rows | Where-Object -Property Status -EQ 'ERROR')
+    if ($failedRows.Count -gt 0) {
+        Write-Log "$($failedRows.Count) server(s) failed; see the CSV for details" -Level Warning
     }
-    $Report = New-FileReport @ReportParams
-
-    Write-Verbose "Step 5 of 5: saving the report to $script:ReportOutputPath"
-    Export-FileReport -Report $Report
-
-    $Report
 }
 
-Invoke-FileReport -FolderPath $Path -Count $Top
+Invoke-ServiceStartupChange

@@ -1,6 +1,6 @@
 {
   "name": "powershell-style",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "PowerShell style guide skill: how scripts should read and behave, applied when Claude writes, edits or reviews PowerShell",
   "author": {
     "name": "Johnny Walker"
