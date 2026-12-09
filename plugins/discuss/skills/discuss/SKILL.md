@@ -1,6 +1,6 @@
 ---
 name: discuss
-description: "Read-only design discussion mode, between brainstorming and planning: compare options, weigh pros and cons, surface best practices, analyze what happens when it fails, and, when asked, write a hand-off prompt for a fresh implementation agent. Use on /discuss, and also whenever the user wants to talk through, think through, or get thoughts on an approach before building it, even if they don't say 'discuss': e.g. 'talk through options before we start', 'what are your thoughts on this approach', 'pros/cons of doing X vs Y', 'keep this read-only for now', 'before we build this...'. Do not use when the user asks to implement, fix, or produce a step-by-step plan now."
+description: "Read-only design discussion before building: compare options, trade-offs, failure modes, and best practices. Use on /discuss, or when the user wants to talk through or get thoughts on an approach first ('pros/cons of X vs Y', 'keep this read-only'). Not for implementing, fixing, or step-by-step plans."
 model: opus
 effort: high
 allowed-tools: [Read, Grep, Glob, WebSearch, WebFetch]
