@@ -18,6 +18,11 @@
       "description": "Read-only design discussion before building: options, trade-offs, failure modes, then a hand-off prompt (/discuss)"
     },
     {
+      "name": "feature-request",
+      "source": "./plugins/feature-request",
+      "description": "Skill that writes up an idea, bug or discussion as a todo entry for a planning agent (finds or creates the project todo file), with a short hand-off doc only for large features"
+    },
+    {
       "name": "optimize-prompt",
       "source": "./plugins/optimize-prompt",
       "description": "Rewrites a rough prompt into a Claude Code-optimized prompt grounded in the codebase (/optimize-prompt)"
