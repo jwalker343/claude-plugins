@@ -1,8 +1,0 @@
-{
-  "name": "feature-request",
-  "version": "1.0.0",
-  "description": "Skill that writes up an idea, bug or discussion as a todo entry for a planning agent (finds or creates the project todo file), with a short hand-off doc only for large features",
-  "author": {
-    "name": "Johnny Walker"
-  }
-}

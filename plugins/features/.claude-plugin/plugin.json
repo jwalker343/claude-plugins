@@ -1,0 +1,8 @@
+{
+  "name": "features",
+  "version": "2.0.0",
+  "description": "Skills that write up an idea, bug or discussion as a todo entry for a planning agent (with a short hand-off doc only for large features), and suggest new feature ideas learned from what you accepted and turned down (/suggest-feature)",
+  "author": {
+    "name": "Johnny Walker"
+  }
+}
